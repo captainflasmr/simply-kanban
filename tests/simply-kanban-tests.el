@@ -1207,7 +1207,7 @@ BODY runs with `board' current."
   (should (eq (lookup-key simply-kanban-mode-map "#") 'simply-kanban-set-sprint))
   (should (eq (lookup-key simply-kanban-mode-map "i") 'simply-kanban-clock-in))
   (should (eq (lookup-key simply-kanban-mode-map "o") 'simply-kanban-clock-out))
-  (should (eq (lookup-key simply-kanban-mode-map "I") 'simply-kanban-log-time))
+  (should (eq (lookup-key simply-kanban-mode-map "L") 'simply-kanban-log-time))
   (should (eq (lookup-key simply-kanban-mode-map "S") 'simply-kanban-set-sprint-filter))
   (should (eq (lookup-key simply-kanban-mode-map "C") 'simply-kanban-clear-sprint-filter))
   (should (eq (lookup-key simply-kanban-mode-map "a") 'simply-kanban-set-priority-filter))
@@ -1366,6 +1366,25 @@ BODY runs with `board' current."
                          "--\\[2026-11-26 Thu 17:00\\] =>  7:24")
                  nil t)))
       (should (string-match-p "1d" (buffer-string))))))
+
+(ert-deftest sk-test-log-time-interactive-end-date-time ()
+  "Interactive logging accepts a retrospective end date and time."
+  (let ((org-duration-units '(("min" . 1) ("h" . 60) ("d" . 444))))
+    (sk-test-with-board (concat "#+TODO: TODO | DONE\n\n"
+                                "* TODO Alpha\n"
+                                ":PROPERTIES:\n:Effort: 2d\n:END:\n")
+      (goto-char (point-min))
+      (simply-kanban-next-card)
+      (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "1d"))
+                ((symbol-function 'org-read-date)
+                 (lambda (&rest _) (encode-time 0 0 17 26 11 2026))))
+        (call-interactively #'simply-kanban-log-time))
+      (with-current-buffer src
+        (goto-char (point-min))
+        (should (re-search-forward
+                 (concat "CLOCK: \\[2026-11-26 Thu 09:36\\]"
+                         "--\\[2026-11-26 Thu 17:00\\] =>  7:24")
+                 nil t))))))
 
 (ert-deftest sk-test-log-time-rejects-invalid-duration ()
   "Logging invalid duration text leaves the card unchanged."

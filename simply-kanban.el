@@ -67,7 +67,7 @@
 ;;   P              set the story points on the card at point
 ;;   #              set the sprint (SPRINT property) on the card at point
 ;;   i / o          clock in the card at point / clock out
-;;   I              log a duration on the card without running a clock
+;;   L              log a duration ending at a chosen date and time
 ;;   e              toggle the body of the card at point
 ;;   E              toggle the body of every card
 ;;   N              add a timestamped note to the card at point
@@ -2054,13 +2054,15 @@ DURATION is any Org duration string, such as \"1d\", \"8h\", or \"1:30\",
 interpreted with the source buffer's `org-duration-units'.  The time is
 written as a dated `CLOCK: [start]--[end] => H:MM' entry in the card's
 LOGBOOK drawer, starting DURATION before END-TIME (default: now).  Use this
-for retrospective logging instead of running a live clock.  With a prefix
-argument, interactively choose the date the entry ends on."
+for retrospective logging instead of running a live clock.
+
+Interactively, prompt for the duration and then for the end date and time
+with Org's date picker, which offers a calendar and defaults to today at
+the current time.  The date can be changed to log earlier work, and the
+end time can be typed directly rather than accepting \"now\"."
   (interactive
    (list (read-string "Time to log (e.g. 1d, 8h, 1:30): ")
-         (if current-prefix-arg
-             (org-read-date t t nil "Date logged: " (current-time))
-           (current-time))))
+         (org-read-date t t nil "End date/time:" (current-time))))
   (let ((marker (simply-kanban--marker-at-point)))
     (unless (and marker (buffer-live-p (marker-buffer marker)))
       (user-error "Point is not on a card"))
@@ -2722,7 +2724,7 @@ highlight first."
     (define-key map (kbd "#") #'simply-kanban-set-sprint)
     (define-key map (kbd "i") #'simply-kanban-clock-in)
     (define-key map (kbd "o") #'simply-kanban-clock-out)
-    (define-key map (kbd "I") #'simply-kanban-log-time)
+    (define-key map (kbd "L") #'simply-kanban-log-time)
     (define-key map (kbd "F") #'simply-kanban-toggle-follow)
     (define-key map (kbd "e") #'simply-kanban-toggle-expand)
     (define-key map (kbd "E") #'simply-kanban-toggle-expand-all)
@@ -2881,7 +2883,7 @@ Used to build the board buffer name."
     ("N" "add note"         simply-kanban-add-note)
     ("i" "clock in"         simply-kanban-clock-in)
     ("o" "clock out"        simply-kanban-clock-out)
-    ("I" "log time"         simply-kanban-log-time)]
+    ("L" "log time"         simply-kanban-log-time)]
    ["View"
     ("RET" "reveal heading" simply-kanban-goto)
     ("e" "expand card"      simply-kanban-toggle-expand :transient t)
