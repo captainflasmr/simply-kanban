@@ -183,10 +183,11 @@ remaining or over-budget time.  Set this to nil to omit clock data entirely."
   :type 'boolean
   :group 'simply-kanban)
 
-(defcustom simply-kanban-show-clock-total nil
-  "When non-nil, append each column's summed clocked time to its header.
-The total is shown in braces after the effort total, and requires
-`simply-kanban-show-clock' to be non-nil."
+(defcustom simply-kanban-show-clock-total t
+  "When non-nil, show each column's total logged time in its header.
+The total appears on its own line below the column title as
+`Logged: H:MM', including zero, and requires `simply-kanban-show-clock' to
+be non-nil."
   :type 'boolean
   :group 'simply-kanban)
 
@@ -1553,7 +1554,8 @@ Each returned string is exactly WIDTH columns wide."
                             (simply-kanban--column-effort col-tasks)))
          (clock-total (and simply-kanban-show-clock
                            simply-kanban-show-clock-total
-                           (simply-kanban--column-clock col-tasks)))
+                           (or (simply-kanban--column-clock col-tasks)
+                               (simply-kanban--format-effort 0))))
          (remaining-total (and simply-kanban-show-clock
                                simply-kanban-show-remaining
                                simply-kanban-show-remaining-total
@@ -1567,13 +1569,19 @@ Each returned string is exactly WIDTH columns wide."
          (header (propertize (concat (format " %s (%d)" keyword (length col-tasks))
                                      (when points-total (format " (%s pts)" points-total))
                                      (when effort-total (format " [%s]" effort-total))
-                                     (when clock-total (format " {%s}" clock-total))
                                      (when remaining-total
                                        (format " <%s>" remaining-total))
                                      (when over-total
                                        (format " !%s" over-total)))
                              'face header-face
                              'simply-kanban-keyword keyword))
+         (clock-line (when clock-total
+                       (propertize (concat " "
+                                           (propertize "Logged:" 'face 'shadow)
+                                           " "
+                                           (propertize clock-total
+                                                       'face 'simply-kanban-clock))
+                                   'simply-kanban-keyword keyword)))
          (divider (if simply-kanban-show-column-progress
                       (propertize (simply-kanban--progress-bar
                                    progress width header-face)
@@ -1582,10 +1590,13 @@ Each returned string is exactly WIDTH columns wide."
                                 'face 'shadow
                                 'simply-kanban-keyword keyword)))
          ;; Built bottom-up: the whole list is `nreverse'd below, so these
-         ;; sit reversed here to render as header, divider, then a blank gap.
-         (cells (list (simply-kanban--pad "" width)
-                      divider
-                      (simply-kanban--pad header width))))
+         ;; sit reversed here to render as header, clock total, divider, then
+         ;; a blank gap.
+         (cells (append (list (simply-kanban--pad "" width)
+                              divider)
+                        (when clock-line
+                          (list (simply-kanban--pad clock-line width)))
+                        (list (simply-kanban--pad header width)))))
     (dolist (task col-tasks)
       (let ((marker (plist-get task :marker))
             (first t))

@@ -439,6 +439,26 @@
   (should (null (simply-kanban--column-clock
                  (list (list :clocked 0) (list :clocked nil))))))
 
+(ert-deftest sk-test-column-header-shows-logged-total ()
+  "Each column header shows its total logged time on a dedicated line."
+  (let* ((tasks (list (list :keyword "TODO" :title "a" :clocked 60)
+                      (list :keyword "TODO" :title "b" :clocked 30)
+                      (list :keyword "DONE" :title "c" :clocked 90)))
+         (cells (simply-kanban--column-cells "TODO" tasks 30))
+         (header (nth 0 cells))
+         (logged (nth 1 cells)))
+    (should (string-match-p "TODO (2)" header))
+    (should (string-match-p "Logged: 1:30" logged))
+    (should-not (string-match-p "{" header)))
+  (let* ((tasks (list (list :keyword "TODO" :title "a" :clocked 0)))
+         (cells (simply-kanban--column-cells "TODO" tasks 30)))
+    (should (string-match-p "Logged: 0:00" (nth 1 cells))))
+  (let* ((simply-kanban-show-clock-total nil)
+         (tasks (list (list :keyword "TODO" :title "a" :clocked 60)))
+         (cells (simply-kanban--column-cells "TODO" tasks 30)))
+    (should-not (cl-some (lambda (line) (string-match-p "Logged:" line))
+                         cells))))
+
 (ert-deftest sk-test-format-card-shows-clock ()
   "A card with clocked time renders a badge; a running clock is marked."
   (let ((simply-kanban-show-clock t)
