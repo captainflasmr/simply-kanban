@@ -2926,9 +2926,7 @@ Used to build the board buffer name."
           (:eval (propertize "N" 'face 'help-key-binding)) " note  "
           (:eval (propertize "!" 'face 'help-key-binding)) " flag  "
           (:eval (propertize "l" 'face 'help-key-binding)) " log  "
-          (:eval (propertize "i/o" 'face 'help-key-binding)) " clock  "
-          (:eval (propertize "#" 'face 'help-key-binding)) " card sprint  "
-          (:eval (propertize "S" 'face 'help-key-binding)) " sprint"))
+          (:eval (propertize "i/o" 'face 'help-key-binding)) " clock"))
   (add-hook 'post-command-hook #'simply-kanban--highlight-card nil t)
   (add-hook 'post-command-hook #'simply-kanban--sync-running-card nil t))
 
