@@ -62,6 +62,7 @@
 ;;   a              filter board by priority (A, B, C, or none)
 ;;   A              clear priority filter
 ;;   :              set the Org tags on the card at point
+;;   !              toggle a flag tag (blocker, important) on the card
 ;;   ,              set the Org priority of the card at point
 ;;   ;              set the Org effort estimate on the card at point
 ;;   P              set the story points on the card at point
@@ -300,6 +301,25 @@ single sprint every visible card shares it, so the badge would be redundant."
   :type 'boolean
   :group 'simply-kanban)
 
+(defcustom simply-kanban-flag-tags '("blocker" "important")
+  "Org tags treated as card flags on the board.
+Flags are shown as separate, individually styled badges and can be toggled
+on the card at point with \\[simply-kanban-toggle-flag].  Add further tag
+names here to promote them to flags, or set this to nil to treat every tag
+as an ordinary tag."
+  :type '(repeat string)
+  :group 'simply-kanban)
+
+(defcustom simply-kanban-flag-faces
+  '(("blocker" . simply-kanban-blocker)
+    ("important" . simply-kanban-important))
+  "Alist mapping tags to the faces used for their card badges.
+By default this styles the blocker and important flags.  A tag with an
+entry in Org's `org-tag-faces' uses that face instead, so flags can be
+styled once for Org and the board alike."
+  :type '(alist :key-type string :value-type sexp)
+  :group 'simply-kanban)
+
 (defcustom simply-kanban-save-after-change t
   "When non-nil, save a source Org buffer after the board edits it.
 Edits include changing a card's status and deleting a heading."
@@ -361,6 +381,16 @@ Deliberately does not inherit `org-tag': that face is commonly scaled to a
 height other than 1.0, which would break the board's monospace alignment."
   :group 'simply-kanban)
 
+(defface simply-kanban-blocker
+  '((t :inherit error :weight bold))
+  "Face for the blocker flag badge shown on a card."
+  :group 'simply-kanban)
+
+(defface simply-kanban-important
+  '((t :inherit warning :weight bold))
+  "Face for the important flag badge shown on a card."
+  :group 'simply-kanban)
+
 (defface simply-kanban-effort
   '((t :inherit org-special-keyword))
   "Face for the effort estimate badge shown on a card and column total."
@@ -405,6 +435,28 @@ Applies both to \\[simply-kanban-goto] and to follow mode."
 (defun simply-kanban--keyword-face (keyword)
   "Return the face for TODO KEYWORD, using Org's native face lookup."
   (org-get-todo-face keyword))
+
+(defun simply-kanban--flag-p (tag)
+  "Return non-nil when TAG is configured as a flag."
+  (member tag simply-kanban-flag-tags))
+
+(defun simply-kanban--tag-face (tag)
+  "Return the face for TAG, honouring Org's `org-tag-faces'."
+  (or (and (assoc tag org-tag-faces)
+           (org-get-tag-face tag))
+      (cdr (assoc tag simply-kanban-flag-faces))
+      'simply-kanban-tag))
+
+(defun simply-kanban--tag-badge (tags)
+  "Return a propertized Org tag badge for TAGS, or nil when TAGS is empty."
+  (when tags
+    (concat (mapconcat (lambda (tag)
+                         (propertize (concat ":" tag)
+                                     'face (simply-kanban--tag-face tag)))
+                       tags
+                       "")
+            (propertize ":" 'face (simply-kanban--tag-face
+                                  (car (last tags)))))))
 
 ;;; Board state (buffer-local in the board buffer)
 
@@ -1270,9 +1322,12 @@ children."
                  (simply-kanban--wrap (concat head title) inner)))
              child-tasks)))
          (tags (plist-get task :tags))
-         (tags-badge (when tags
-                       (propertize (concat ":" (mapconcat #'identity tags ":") ":")
-                                   'face 'simply-kanban-tag)))
+         (flags (seq-filter #'simply-kanban--flag-p tags))
+         (other-tags (seq-remove #'simply-kanban--flag-p tags))
+         (flags-badge (simply-kanban--tag-badge flags))
+         (tags-badge (simply-kanban--tag-badge other-tags))
+         (flag-lines (when flags-badge
+                       (simply-kanban--wrap flags-badge inner)))
          (tags-lines (when tags-badge
                        (simply-kanban--wrap tags-badge inner)))
          (sprint (and simply-kanban-show-sprint
@@ -1345,7 +1400,8 @@ children."
          (compact-meta
           (when simply-kanban--compact-cards
             (delq nil
-                  (list board-line
+                  (list flags-badge
+                        board-line
                         file-line
                         (or over-compact remaining-compact)
                         sprint-compact
@@ -1377,6 +1433,8 @@ children."
     (if simply-kanban--compact-cards
         (when compact-line
           (push (funcall box compact-line) lines))
+      (dolist (fline flag-lines)
+        (push (funcall box fline) lines))
       (dolist (tline tags-lines)
         (push (funcall box tline) lines))
       (dolist (sline sprint-lines)
@@ -1964,6 +2022,31 @@ Candidates are the keywords of the card's own Org file."
       (simply-kanban--maybe-save (marker-buffer marker))
       (simply-kanban-refresh)
       (simply-kanban--goto-marker marker))))
+
+(defun simply-kanban-toggle-flag (flag)
+  "Toggle FLAG (one of `simply-kanban-flag-tags') on the card at point.
+FLAG is a tag name without colons.  The tag is toggled on the card's Org
+heading with `org-toggle-tag', then the board refreshes.  Interactively,
+choose a configured flag with completion."
+  (interactive
+   (list (progn
+           (unless simply-kanban-flag-tags
+             (user-error "No flags configured in `simply-kanban-flag-tags'"))
+           (completing-read "Flag: " simply-kanban-flag-tags nil t))))
+  (let ((marker (simply-kanban--marker-at-point)))
+    (unless (and marker (buffer-live-p (marker-buffer marker)))
+      (user-error "Point is not on a card"))
+    (let (enabled)
+      (with-current-buffer (marker-buffer marker)
+        (org-with-wide-buffer
+         (goto-char marker)
+         (org-back-to-heading t)
+         (setq enabled (not (member flag (org-get-tags nil t))))
+         (org-toggle-tag flag)))
+      (simply-kanban--maybe-save (marker-buffer marker))
+      (simply-kanban-refresh)
+      (simply-kanban--goto-marker marker)
+      (message "%s %s" (if enabled "Flagged" "Unflagged") flag))))
 
 (defun simply-kanban-set-priority ()
   "Set the Org priority of the card at point using Org's native prompt."
@@ -2713,6 +2796,7 @@ highlight first."
     (define-key map (kbd "a") #'simply-kanban-set-priority-filter)
     (define-key map (kbd "A") #'simply-kanban-clear-priority-filter)
     (define-key map (kbd ":") #'simply-kanban-set-tags)
+    (define-key map (kbd "!") #'simply-kanban-toggle-flag)
     (define-key map (kbd ",") #'simply-kanban-set-priority)
     (define-key map (kbd ";") #'simply-kanban-set-effort)
     (define-key map (kbd "P") #'simply-kanban-set-story-points)
@@ -2840,6 +2924,7 @@ Used to build the board buffer name."
           (:eval (propertize "{}" 'face 'help-key-binding)) " move  "
           (:eval (propertize "e/E" 'face 'help-key-binding)) " expand  "
           (:eval (propertize "N" 'face 'help-key-binding)) " note  "
+          (:eval (propertize "!" 'face 'help-key-binding)) " flag  "
           (:eval (propertize "l" 'face 'help-key-binding)) " log  "
           (:eval (propertize "i/o" 'face 'help-key-binding)) " clock  "
           (:eval (propertize "#" 'face 'help-key-binding)) " card sprint  "
@@ -2877,6 +2962,7 @@ Used to build the board buffer name."
    ["Card"
     ("," "set priority"     simply-kanban-set-priority)
     (":" "set tags"         simply-kanban-set-tags)
+    ("!" "toggle flag"      simply-kanban-toggle-flag)
     (";" "set effort"       simply-kanban-set-effort)
     ("P" "story points"     simply-kanban-set-story-points)
     ("#" "set sprint"       simply-kanban-set-sprint)

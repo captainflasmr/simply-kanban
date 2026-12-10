@@ -64,6 +64,7 @@ The board buffer's name identifies its source; the active sprint filter appears 
 | =a=       | filter board by priority (=A=, =B=, =C=, or =none=)   |
 | =A=       | clear priority filter                                |
 | =:=       | set the Org tags on the card at point                |
+| =!=       | toggle a flag tag (=blocker= or =important=)          |
 | =,=       | set the Org priority of the card at point            |
 | =;=       | set the Org effort estimate on the card at point     |
 | =P=       | set the story points on the card at point            |
@@ -152,6 +153,20 @@ Set the sprint shown by default with =simply-kanban-default-sprint= (default =ni
 #+begin_src elisp
 (setq simply-kanban-default-sprint "2")
 #+end_src
+
+* Flags
+
+Flags are ordinary Org tags that the board promotes to badges.  The default flags are =blocker= and =important=:
+
+#+begin_src org
+,* TODO MM-1472 Deploy the parser :blocker:important:
+#+end_src
+
+Press =!= on a card to choose a flag and toggle it.  The tag is written back to the Org heading with Org's native =org-toggle-tag=, so it behaves like any other tag in Org: agenda filtering, inherited tags, export, and so on all see it.  The board shows flags before ordinary tags, and the existing tag filter (=t=) can narrow the board to =blocker= or =important= cards.
+
+Configure the promoted tags with =simply-kanban-flag-tags= (default =("blocker" "important")=).  Give a flag its own board face through =simply-kanban-flag-faces=, or style it once for Org and the board alike with Org's built-in =org-tag-faces=, which takes precedence on the board.  The package defaults use =simply-kanban-blocker= (inheriting =error=) and =simply-kanban-important= (inheriting =warning=).
+
+Priorities and flags are separate on purpose.  An Org priority is a single A/B/C rank, already used for sorting and filtering, so it cannot represent two independent markers at once; flags are independent tags, and a card can be both a blocker and important, or neither.  Use priority for urgency ranking and flags for orthogonal markers.
 
 * Sprint summary
 
@@ -249,13 +264,15 @@ Each card with progress data also carries its own bar, drawn with the same fille
 - =simply-kanban-default-sprint= (default =nil=) — sprint text a board filters to when first opened; =nil= shows all sprints.  Change the displayed sprint live with =S=.
 - =simply-kanban-sprint-from-heading= (default =nil=) — when non-nil, derive a card's sprint from its nearest ancestor heading without a TODO keyword instead of requiring a =SPRINT= property.
 - =simply-kanban-show-sprint= (default =t=) — show a card's sprint (=Sprint: TEXT=) while no sprint filter is active.
+- =simply-kanban-flag-tags= (default =("blocker" "important")=) — Org tags the board promotes to flags; =!= toggles one on the card at point.
+- =simply-kanban-flag-faces= — alist mapping flag tags to board faces (defaults for =blocker= and =important=); a matching =org-tag-faces= entry takes precedence.
 - =simply-kanban-save-after-change= (default =t=) — save the source Org buffer after a status change or deletion.
 - =simply-kanban-pulse-on-goto= (default =t=) — briefly pulse the target heading line when revealing it (=RET= and follow mode).
 - =simply-kanban-toplevel-name= (default ="Top Level"=) — name of the flat board holding a multi-board file's loose level-1 TODO headings.
 - =simply-kanban-all-boards= (default =t=) — in a multi-board file, offer an aggregate board (in the chooser and =B=) showing every board's cards at once, each card denoting its board.
 - =simply-kanban-all-boards-name= (default ="All Boards"=) — name of that aggregate entry.
 
-Faces: =simply-kanban-current-card= (focused card), =simply-kanban-story= (STORY labels and double-line outlines), =simply-kanban-task= (TASK ticket label), =simply-kanban-jira= (bold Jira issue numbers), =simply-kanban-tag= (card tags), =simply-kanban-effort= (effort badge and column total), =simply-kanban-points= (story-points badge and column total), =simply-kanban-clock= (clocked-time badge), =simply-kanban-remaining= (remaining-time badge), =simply-kanban-over= (over-budget badge), =simply-kanban-sprint= (sprint badge), =simply-kanban-flash= (heading pulse), =simply-kanban-column-header=.
+Faces: =simply-kanban-current-card= (focused card), =simply-kanban-story= (STORY labels and double-line outlines), =simply-kanban-task= (TASK ticket label), =simply-kanban-jira= (bold Jira issue numbers), =simply-kanban-tag= (card tags), =simply-kanban-blocker= (blocker flag), =simply-kanban-important= (important flag), =simply-kanban-effort= (effort badge and column total), =simply-kanban-points= (story-points badge and column total), =simply-kanban-clock= (clocked-time badge), =simply-kanban-remaining= (remaining-time badge), =simply-kanban-over= (over-budget badge), =simply-kanban-sprint= (sprint badge), =simply-kanban-flash= (heading pulse), =simply-kanban-column-header=.
 
 * Kanban Feature Comparison Matrix
 

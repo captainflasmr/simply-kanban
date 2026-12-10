@@ -312,6 +312,24 @@
       (should (string-match-p "Project Alpha" meta))
       (should (string-match-p "tasks.org" meta)))))
 
+(ert-deftest sk-test-format-card-shows-flags ()
+  "Flags render before ordinary tags and honour Org's tag faces."
+  (let ((org-tag-faces '(("blocker" . "red"))))
+    (let* ((lines (simply-kanban--format-card
+                   (list :keyword "TODO" :title "x"
+                         :tags '("backend" "blocker" "important"))
+                   60))
+           (meta (cl-find-if (lambda (l) (string-match-p ":backend:" l))
+                             lines)))
+      (should meta)
+      (should (string-match-p ":blocker:important: :backend:" meta))
+      (let ((pos (string-match ":blocker:" meta)))
+        (should (equal (get-text-property pos 'face meta)
+                       '(:inherit org-tag :foreground "red"))))
+      (let ((pos (string-match ":important:" meta)))
+        (should (eq (get-text-property pos 'face meta)
+                    'simply-kanban-important))))))
+
 (ert-deftest sk-test-compact-cards-default-and-toggle ()
   "Cards start compact and `simply-kanban-toggle-compact' shows full badges."
   (sk-test-with-board (concat "#+TODO: TODO | DONE\n\n"
@@ -1205,6 +1223,7 @@ BODY runs with `board' current."
   (should (eq (lookup-key simply-kanban-mode-map ";") 'simply-kanban-set-effort))
   (should (eq (lookup-key simply-kanban-mode-map "P") 'simply-kanban-set-story-points))
   (should (eq (lookup-key simply-kanban-mode-map "#") 'simply-kanban-set-sprint))
+  (should (eq (lookup-key simply-kanban-mode-map "!") 'simply-kanban-toggle-flag))
   (should (eq (lookup-key simply-kanban-mode-map "i") 'simply-kanban-clock-in))
   (should (eq (lookup-key simply-kanban-mode-map "o") 'simply-kanban-clock-out))
   (should (eq (lookup-key simply-kanban-mode-map "L") 'simply-kanban-log-time))
@@ -1496,6 +1515,26 @@ BODY runs with `board' current."
     (setq simply-kanban--tag-filter nil)
     (simply-kanban-refresh)
     (should (= 2 (length (simply-kanban--anchors))))))
+
+(ert-deftest sk-test-toggle-flag ()
+  "Toggling a flag adds and removes the Org tag and refreshes the board."
+  (sk-test-with-board "#+TODO: TODO | DONE\n\n* TODO Alpha\n"
+    (goto-char (point-min))
+    (simply-kanban-next-card)
+    (simply-kanban-toggle-flag "blocker")
+    (with-current-buffer src
+      (goto-char (point-min))
+      (re-search-forward "Alpha")
+      (org-back-to-heading t)
+      (should (member "blocker" (org-get-tags nil t))))
+    (should (string-match-p ":blocker:" (buffer-string)))
+    (simply-kanban-toggle-flag "blocker")
+    (with-current-buffer src
+      (goto-char (point-min))
+      (re-search-forward "Alpha")
+      (org-back-to-heading t)
+      (should-not (member "blocker" (org-get-tags nil t))))
+    (should-not (string-match-p ":blocker:" (buffer-string)))))
 
 (ert-deftest sk-test-priority-filter ()
   "A priority filter shows only cards with that priority."
